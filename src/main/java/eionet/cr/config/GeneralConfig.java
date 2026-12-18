@@ -70,6 +70,9 @@ public final class GeneralConfig {
     /** The timeout that harvester will feed into java.net.URLConnection's setConnectTimeout() and setReadTimeout(). */
     public static final String HARVESTER_HTTP_TIMEOUT = "harvester.httpConnection.timeout";
 
+    /** Hosts the harvester may fetch from even though they resolve to an internal network address. */
+    public static final String HARVESTER_INTERNAL_HOSTS_WHITELIST = "harvester.internalHostsWhitelist";
+
     /** */
     public static final String XMLCONV_LIST_CONVERSIONS_URL = "xmlconv.listConversions.url";
     public static final String XMLCONV_CONVERT_URL = "xmlconv.convert.url";

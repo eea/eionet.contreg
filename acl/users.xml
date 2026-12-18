@@ -1,5 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <local-users>
-	<user username="admin" password="notsosecret" fullname="Administrative user"/>
-	<user username="auser" password="notsosecret" fullname="Just another user"/>
+	<!-- Example users for a developer or test machine. They are switched off, because their passwords are
+	     public in the source code. To use one, remove the comment marks around its line. -->
+	<!--<user username="admin" password="notsosecret" fullname="Administrative user"/>-->
+	<!--<user username="auser" password="notsosecret" fullname="Just another user"/>-->
 </local-users>

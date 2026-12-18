@@ -23,6 +23,7 @@ package eionet.cr.web.util.columns;
 import java.util.Collection;
 import java.util.List;
 
+import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import eionet.cr.common.Predicates;
@@ -129,7 +130,7 @@ public class SubjectPredicateRefsColumn extends SearchResultColumn {
                     }
 
                     if (o.isLiteral()) {
-                        buf.append(o.getValue());
+                        buf.append(StringEscapeUtils.escapeXml(o.getValue()));
                     } else {
                         String label = o.getDerviedLiteralValue();
                         if (label == null) {

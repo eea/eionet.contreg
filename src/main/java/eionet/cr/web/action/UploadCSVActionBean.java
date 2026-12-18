@@ -36,6 +36,7 @@ import eionet.cr.dto.SubjectDTO;
 import eionet.cr.filestore.FileStore;
 import eionet.cr.filestore.ScriptTemplateDaoImpl;
 import eionet.cr.util.FolderUtil;
+import eionet.cr.util.UrlSchemeUtil;
 import eionet.cr.web.action.factsheet.FolderActionBean;
 import eionet.cr.web.security.CRUser;
 import eionet.cr.web.util.FileUploadEncoding;
@@ -219,8 +220,18 @@ public class UploadCSVActionBean extends AbstractActionBean {
      */
     public Resolution upload() throws DAOException, SignOnException {
 
+        // Check permission first, so that nothing is fetched or written on behalf of a caller who may not upload here.
+        if (folderUri == null || !isUserLoggedIn() || !uploadAllowed()) {
+            addSystemMessage("No permission to upload CSV/TSV file.");
+            return new RedirectResolution(FolderActionBean.class).addParameter("uri", folderUri);
+        }
+
         if (fileBean == null) {
             try {
+                if (!UrlSchemeUtil.isHttpOrHttps(fileURL)) {
+                    addWarningMessage("The file URL must be an http or https URL.");
+                    return new ForwardResolution(JSP_PAGE);
+                }
                 isOnlineCsvTsv = true;
                 URL website = new URL(fileURL);
                 if(onlineFileName != null && !onlineFileName.isEmpty()) {
@@ -250,12 +261,6 @@ public class UploadCSVActionBean extends AbstractActionBean {
                 addWarningMessage(e.toString());
                 return new ForwardResolution(JSP_PAGE);
             }
-        }
-
-
-        if (!uploadAllowed()) {
-            addSystemMessage("No permission to upload CSV/TSV file.");
-            return new RedirectResolution(FolderActionBean.class).addParameter("uri", folderUri);
         }
 
         // Prepare various stuff

@@ -63,12 +63,12 @@
                                 <th scope="col">
                                     <c:choose>
                                         <c:when test="${col.sortable && not empty col.sortParamValue}">
-                                            <a title="${col.title}" href="${crfn:sortUrl(actionBean,col)}">
-                                                ${col.title}
+                                            <a title="${fn:escapeXml(col.title)}" href="${crfn:sortUrl(actionBean,col)}">
+                                                <c:out value="${col.title}"/>
                                             </a>
                                         </c:when>
                                         <c:otherwise>
-                                            ${col.title}
+                                            <c:out value="${col.title}"/>
                                         </c:otherwise>
                                     </c:choose>
                                 </th>

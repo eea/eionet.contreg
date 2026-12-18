@@ -24,6 +24,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.Map;
 
+import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import eionet.cr.dto.ObjectDTO;
@@ -92,7 +93,7 @@ public class ReferringPredicatesColumn extends SearchResultColumn {
 
             /* return the above-found labels as a comma-separated list */
 
-            return labels.isEmpty() ? "" : Util.toCSV(labels);
+            return labels.isEmpty() ? "" : StringEscapeUtils.escapeXml(Util.toCSV(labels));
         } else
             return object.toString();
     }

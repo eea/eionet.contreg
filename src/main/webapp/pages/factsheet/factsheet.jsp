@@ -224,7 +224,13 @@
                             <crfn:form action="/factsheet.action" method="post">
 
                                 <c:if test="${actionBean.context.eventName=='edit' && editAllowed}">
+                                        <%-- Adding values is not offered on a folder or file of another user (see FactsheetActionBean.isSaveAllowed) --%>
+                                        <c:set var="saveAllowed" value="${actionBean.saveAllowed}"/>
+                                        <c:if test="${!saveAllowed}">
+                                            <div class="advice-msg">You are not allowed to add values to this resource. You can still delete the values that you added yourself.</div>
+                                        </c:if>
                                         <table>
+                                            <c:if test="${saveAllowed}">
                                             <tr>
                                                 <td><stripes:label for="propertySelect">Property:</stripes:label></td>
                                                 <td>
@@ -239,10 +245,13 @@
                                                 <td><stripes:label for="propertyText">Value:</stripes:label></td>
                                                 <td><stripes:textarea name="propertyValue" id="propertyText" cols="100" rows="2"/></td>
                                             </tr>
+                                            </c:if>
                                             <tr>
                                                 <td>&nbsp;</td>
                                                 <td>
-                                                    <stripes:submit name="save" value="Save" id="saveButton"/>
+                                                    <c:if test="${saveAllowed}">
+                                                        <stripes:submit name="save" value="Save" id="saveButton"/>
+                                                    </c:if>
                                                     <stripes:submit name="delete" value="Delete selected" id="deleteButton"/>
                                                     <stripes:hidden name="uri" value="${subjectUri}"/>
                                                     <stripes:hidden name="anonymous" value="${actionBean.subject.anonymous}"/>

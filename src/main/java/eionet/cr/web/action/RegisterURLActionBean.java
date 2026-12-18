@@ -32,6 +32,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import eionet.cr.dao.DAOException;
 import eionet.cr.harvest.HarvestException;
+import eionet.cr.util.HarvestUrlCheck;
 import eionet.cr.util.URLUtil;
 import eionet.cr.web.action.factsheet.FactsheetActionBean;
 import eionet.cr.web.util.RegisterUrl;
@@ -109,6 +110,11 @@ public class RegisterURLActionBean extends AbstractActionBean {
     public void validateSave() {
         if (StringUtils.isBlank(url) || !URLUtil.isURL(url)) {
             addGlobalValidationError(new SimpleError("Not a valid URL!"));
+        } else {
+            String refusalReason = HarvestUrlCheck.refusalReason(url);
+            if (refusalReason != null) {
+                addGlobalValidationError(new SimpleError(refusalReason));
+            }
         }
         if (getUser() == null) {
             addGlobalValidationError(new SimpleError("You are not logged in!"));

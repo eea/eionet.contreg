@@ -21,10 +21,15 @@
 package eionet.cr.harvest;
 
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import eionet.cr.ApplicationTestContext;
+import eionet.cr.util.HarvestUrlCheck;
 import eionet.cr.util.TestUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.junit.After;
@@ -45,6 +50,8 @@ import eionet.cr.dto.SubjectDTO;
 import eionet.cr.test.helpers.CRDatabaseTestCase;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+
+import com.sun.net.httpserver.HttpServer;
 
 /**
  *
@@ -172,5 +179,54 @@ public class PullHarvestIT extends CRDatabaseTestCase {
         harvest.execute();
 
         assertEquals(6, harvest.getStoredTriplesCount());
+    }
+
+    @Test(timeout = 10000)
+    public void testInternalAddressIsNotHarvested() throws Exception {
+        String url = "http://10.255.255.1/data.rdf";
+
+        HarvestSourceDTO source = new HarvestSourceDTO();
+        source.setUrl(url);
+        source.setIntervalMinutes(5);
+        DAOFactory.get().getDao(HarvestSourceDAO.class).addSource(source);
+
+        try {
+            new PullHarvest(url).execute();
+            fail("Expected the harvest of an internal address to be refused");
+        } catch (HarvestException e) {
+            assertEquals(HarvestUrlCheck.INTERNAL_ADDRESS_MESSAGE + " Refused: " + url, e.getMessage());
+        }
+    }
+
+    @Test(timeout = 10000)
+    public void testRedirectToInternalAddressIsNotFollowed() throws Exception {
+        String internalUrl = "http://10.255.255.1/data.rdf";
+        List<String> requests = Collections.synchronizedList(new ArrayList<String>());
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", exchange -> {
+            requests.add(exchange.getRequestURI().getPath());
+            exchange.getResponseHeaders().add("Location", internalUrl);
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/redirect";
+
+            HarvestSourceDTO source = new HarvestSourceDTO();
+            source.setUrl(url);
+            source.setIntervalMinutes(5);
+            DAOFactory.get().getDao(HarvestSourceDAO.class).addSource(source);
+
+            try {
+                new PullHarvest(url).execute();
+                fail("Expected the redirect to an internal address to be refused");
+            } catch (HarvestException e) {
+                assertEquals(HarvestUrlCheck.INTERNAL_ADDRESS_MESSAGE + " Refused: " + internalUrl, e.getMessage());
+            }
+            assertEquals(Arrays.asList("/redirect"), requests);
+        } finally {
+            server.stop(0);
+        }
     }
 }
