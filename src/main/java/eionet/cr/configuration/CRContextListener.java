@@ -1,6 +1,9 @@
 package eionet.cr.configuration;
 
 import eionet.cr.config.GeneralConfig;
+import eionet.cr.util.HostnameVerifyingSSLSocketFactory;
+import org.apache.commons.httpclient.protocol.Protocol;
+import org.apache.commons.httpclient.protocol.ProtocolSocketFactory;
 
 import javax.servlet.ServletContextEvent;
 import javax.servlet.ServletContextListener;
@@ -14,6 +17,7 @@ public class CRContextListener implements ServletContextListener {
         servletContextEvent.getServletContext().setInitParameter("templateCacheFolder", GeneralConfig.getProperty("application.eea.template.folder"));
         servletContextEvent.getServletContext().setInitParameter("useCentralAuthenticationService", GeneralConfig.getProperty("useCentralAuthenticationService"));
         servletContextEvent.getServletContext().setInitParameter("enableEEAFunctionality", GeneralConfig.getProperty("enableEEAFunctionality"));
+		Protocol.registerProtocol("https", new Protocol("https", (ProtocolSocketFactory) new HostnameVerifyingSSLSocketFactory(), 443));
     }
 
     @Override
