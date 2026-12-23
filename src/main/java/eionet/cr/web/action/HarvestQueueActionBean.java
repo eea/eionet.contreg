@@ -43,6 +43,7 @@ import eionet.cr.dto.HarvestSourceDTO;
 import eionet.cr.dto.UrgentHarvestQueueItemDTO;
 import eionet.cr.harvest.CurrentHarvests;
 import eionet.cr.harvest.scheduled.HarvestingJob;
+import eionet.cr.web.security.CRUser;
 
 /**
  *
@@ -116,14 +117,59 @@ public class HarvestQueueActionBean extends AbstractActionBean {
      */
     public Resolution remove() throws DAOException {
 
+        if (!isUserLoggedIn()) {
+            addWarningMessage("You must be logged in to remove items from the queue!");
+            return view();
+        }
+
         if (CollectionUtils.isEmpty(selectedItems)) {
             addWarningMessage("No items selected!");
             return view();
         }
 
-        DAOFactory.get().getDao(UrgentHarvestQueueDAO.class).removeItems(selectedItems);
-        addSystemMessage(selectedItems.size() + " items successfully removed!");
+        UrgentHarvestQueueDAO dao = DAOFactory.get().getDao(UrgentHarvestQueueDAO.class);
+        List<Integer> removable = selectRemovableItems(selectedItems, dao.getUrgentHarvestQueue(), getUser());
+        if (!removable.isEmpty()) {
+            dao.removeItems(removable);
+            addSystemMessage(removable.size() + " items successfully removed!");
+        }
+        if (removable.size() < selectedItems.size()) {
+            addWarningMessage("Some of the selected items were not removed: you can only remove items that you added yourself.");
+        }
         return view();
+    }
+
+    /**
+     * Narrows the selected queue items down to those the user may remove: administrators may remove any item, other users only
+     * the items they added themselves.
+     *
+     * @param selected ids of the items the user asked to remove
+     * @param queue the items currently in the urgent queue
+     * @param user the logged-in user
+     * @return ids that may be removed, in the order they were selected
+     */
+    static List<Integer> selectRemovableItems(List<Integer> selected, List<UrgentHarvestQueueItemDTO> queue, CRUser user) {
+
+        List<Integer> result = new ArrayList<Integer>();
+        if (selected == null || queue == null || user == null) {
+            return result;
+        }
+
+        Map<Integer, String> owners = new HashMap<Integer, String>();
+        for (UrgentHarvestQueueItemDTO item : queue) {
+            owners.put(item.getItemId(), item.getUserName());
+        }
+
+        for (Integer id : selected) {
+            if (id == null || !owners.containsKey(id)) {
+                continue;
+            }
+            String owner = owners.get(id);
+            if (user.isAdministrator() || (owner != null && owner.equals(user.getUserName()))) {
+                result.add(id);
+            }
+        }
+        return result;
     }
 
     /**

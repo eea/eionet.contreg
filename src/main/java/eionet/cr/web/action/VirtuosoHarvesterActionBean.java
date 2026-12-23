@@ -5,8 +5,10 @@ import java.net.URL;
 
 import net.sourceforge.stripes.action.DefaultHandler;
 import net.sourceforge.stripes.action.ForwardResolution;
+import net.sourceforge.stripes.action.RedirectResolution;
 import net.sourceforge.stripes.action.Resolution;
 import net.sourceforge.stripes.action.UrlBinding;
+import net.sourceforge.stripes.validation.ValidationMethod;
 
 import org.openrdf.OpenRDFException;
 import org.openrdf.repository.Repository;
@@ -16,7 +18,9 @@ import org.openrdf.rio.RDFFormat;
 
 import virtuoso.sesame2.driver.VirtuosoRepository;
 import eionet.cr.config.GeneralConfig;
+import eionet.cr.util.UrlSchemeUtil;
 import eionet.cr.util.sesame.SesameUtil;
+import eionet.cr.web.action.admin.AdminWelcomeActionBean;
 
 /**
  *
@@ -26,6 +30,19 @@ public class VirtuosoHarvesterActionBean extends AbstractActionBean {
 
     /** */
     private String sourceUrl;
+
+    /**
+     * Only administrators may use this page. Anyone else is redirected to the admin welcome page, which shows the error, and the
+     * event handler is not run. Runs for every event of this bean.
+     */
+    @ValidationMethod(priority = 1)
+    public void validateUserAuthorised() {
+
+        if (getUser() == null || !getUser().isAdministrator()) {
+            addGlobalValidationError("You are not authorized for this operation!");
+            getContext().setSourcePageResolution(new RedirectResolution(AdminWelcomeActionBean.class));
+        }
+    }
 
     /**
      *
@@ -43,6 +60,11 @@ public class VirtuosoHarvesterActionBean extends AbstractActionBean {
      * @throws IOException
      */
     public Resolution harvest() throws OpenRDFException, IOException {
+
+        if (!UrlSchemeUtil.isHttpOrHttps(sourceUrl)) {
+            addWarningMessage("The source URL must be an http or https URL.");
+            return new ForwardResolution("/pages/virtuosoHarvester.jsp");
+        }
 
         String repoUrl = GeneralConfig.getRequiredProperty(GeneralConfig.VIRTUOSO_DB_URL);
         String repoUsr = GeneralConfig.getRequiredProperty(GeneralConfig.VIRTUOSO_DB_USR);

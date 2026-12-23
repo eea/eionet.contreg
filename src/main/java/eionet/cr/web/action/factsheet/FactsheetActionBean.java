@@ -62,16 +62,20 @@ import eionet.cr.dto.HarvestSourceDTO;
 import eionet.cr.dto.ObjectDTO;
 import eionet.cr.dto.SubjectDTO;
 import eionet.cr.dto.TripleDTO;
+import eionet.cr.filestore.FileStore;
 import eionet.cr.harvest.CurrentHarvests;
 import eionet.cr.harvest.HarvestException;
 import eionet.cr.harvest.OnDemandHarvester;
 import eionet.cr.harvest.scheduled.UrgentHarvestQueue;
 import eionet.cr.harvest.util.CsvImportUtil;
+import eionet.cr.util.FolderUtil;
+import eionet.cr.util.HarvestUrlCheck;
 import eionet.cr.util.Pair;
 import eionet.cr.util.URLUtil;
 import eionet.cr.util.Util;
 import eionet.cr.web.action.AbstractActionBean;
 import eionet.cr.web.action.source.ViewSourceActionBean;
+import eionet.cr.web.security.CRUser;
 import eionet.cr.web.util.ApplicationCache;
 import eionet.cr.web.util.tabs.FactsheetTabMenuHelper;
 import eionet.cr.web.util.tabs.TabElement;
@@ -231,6 +235,10 @@ public class FactsheetActionBean extends AbstractActionBean {
         String message = null;
         if (isUserLoggedIn()) {
             if (!StringUtils.isBlank(uri) && URLUtil.isURL(uri)) {
+                String refusalReason = FileStore.isFileStoreUri(uri) ? null : HarvestUrlCheck.refusalReason(uri);
+                if (refusalReason != null) {
+                    return new Pair<>(true, refusalReason);
+                }
                 // Add this URL into HARVEST_SOURCE table.
                 HarvestSourceDAO dao = factory.getDao(HarvestSourceDAO.class);
                 HarvestSourceDTO dto = new HarvestSourceDTO();
@@ -308,14 +316,32 @@ public class FactsheetActionBean extends AbstractActionBean {
     }
 
     /**
+     * Adds the value typed on the factsheet edit form to the registrations of the logged-in user. The page offers this only to
+     * users who may add values to the resource (see {@link #isSaveAllowed()}), and only with the properties of its list. The same
+     * rules are applied here, because a request can be sent without the page.
      *
      * @return Resolution
      * @throws DAOException
      *             if query fails if query fails
      */
     public Resolution save() throws DAOException {
+
+        CRUser user = getUser();
+        if (user == null || !isSaveAllowed()) {
+            if (user != null) {
+                // for anonymous callers validateUserKnown() has already added its warning
+                addWarningMessage("You are not allowed to add values to this resource!");
+            }
+            return new RedirectResolution(this.getClass(), "view").addParameter("uri", uri);
+        }
+
         if (StringUtils.isBlank(propertyValue)) {
             addGlobalValidationError(new SimpleError("Property value must not be blank"));
+            return edit();
+        }
+
+        if (!isOfferedProperty(propertyUri)) {
+            addGlobalValidationError(new SimpleError("Select one of the properties offered on this page"));
             return edit();
         }
 
@@ -326,19 +352,19 @@ public class FactsheetActionBean extends AbstractActionBean {
 
             for (String tag : tags) {
                 ObjectDTO objectDTO = new ObjectDTO(tag, true);
-                objectDTO.setSourceUri(getUser().getRegistrationsUri());
+                objectDTO.setSourceUri(user.getRegistrationsUri());
                 subjectDTO.addObject(propertyUri, objectDTO);
             }
         } else {
             // other properties
             ObjectDTO objectDTO = new ObjectDTO(propertyValue, true);
-            objectDTO.setSourceUri(getUser().getRegistrationsUri());
+            objectDTO.setSourceUri(user.getRegistrationsUri());
             subjectDTO.addObject(propertyUri, objectDTO);
         }
 
         HelperDAO helperDao = factory.getDao(HelperDAO.class);
         helperDao.addTriples(subjectDTO);
-        helperDao.updateUserHistory(getUser(), uri);
+        helperDao.updateUserHistory(user, uri);
 
         // since user registrations URI was used as triple source, add it to HARVEST_SOURCE too
         // (but set interval minutes to 0, to avoid it being background-harvested)
@@ -346,20 +372,110 @@ public class FactsheetActionBean extends AbstractActionBean {
                 .get()
                 .getDao(HarvestSourceDAO.class)
                 .addSourceIgnoreDuplicate(
-                        HarvestSourceDTO.create(getUser().getRegistrationsUri(), true, 0, getUser().getUserName()));
+                        HarvestSourceDTO.create(user.getRegistrationsUri(), true, 0, user.getUserName()));
 
         return new RedirectResolution(this.getClass(), "edit").addParameter("uri", uri);
     }
 
     /**
+     * Tells if the logged-in user may add values to the resource of this page. The user needs the "update" permission on
+     * registrations. For a folder or file of this registry (the home folders of its users, the project folders and everything
+     * inside them) the rule of the folder page's "Edit folder" link applies as well: it must lie in the user's own home folder,
+     * or the user must have the "update" permission in its ACL. Other resources, such as harvested ones, have no ACL of their
+     * own.
+     *
+     * @return true if the logged-in user may add values to this resource
+     */
+    public boolean isSaveAllowed() {
+
+        CRUser user = getUser();
+        HttpSession session = getContext().getRequest().getSession();
+        if (user == null || StringUtils.isBlank(uri) || !CRUser.hasPermission(session, "/registrations", "u")) {
+            return false;
+        }
+
+        String appHomeUrl = GeneralConfig.getRequiredProperty(GeneralConfig.APPLICATION_HOME_URL);
+        if (!isRegistryFolderUri(uri, appHomeUrl) || isInFolder(uri, user.getHomeUri())) {
+            return true;
+        }
+
+        try {
+            return CRUser.hasPermission(session, FolderUtil.extractAclPath(uri), CRUser.UPDATE_PERMISSION);
+        } catch (IllegalArgumentException e) {
+            // a path that cannot be decoded has no ACL
+            return false;
+        }
+    }
+
+    /**
+     * Tells if the given URI is a folder or file of this registry: the home folders of its users, the project folders and
+     * everything inside them.
+     *
+     * @param uri the URI to check
+     * @param appHomeUrl the home URL of this registry
+     * @return true if the URI lies in the home or project folders of this registry
+     */
+    static boolean isRegistryFolderUri(String uri, String appHomeUrl) {
+        return isInFolder(uri, appHomeUrl + "/home") || isInFolder(uri, appHomeUrl + "/project");
+    }
+
+    /**
+     * Tells if the given URI is the given folder or lies inside it. A folder whose name only starts with the same letters does
+     * not count.
+     *
+     * @param uri the URI to check
+     * @param folderUri the URI of the folder
+     * @return true if the URI is the folder or lies inside it
+     */
+    static boolean isInFolder(String uri, String folderUri) {
+        return uri != null && folderUri != null && (uri.equals(folderUri) || uri.startsWith(folderUri + "/"));
+    }
+
+    /**
+     * Tells if the given property is in the list that the edit form offers.
+     *
+     * @param property the property URI submitted with the save event
+     * @return true if the edit form offers that property
+     * @throws DAOException
+     *             if query fails
+     */
+    private boolean isOfferedProperty(String property) throws DAOException {
+        if (StringUtils.isBlank(property)) {
+            return false;
+        }
+        for (UriLabelPair offered : getAddibleProperties()) {
+            if (property.equals(offered.getUri())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Deletes the values ticked on the factsheet edit form. The page offers the form only to logged-in users who have the
+     * "update" permission on registrations, and a checkbox only next to the values the user added (those whose source is the
+     * user's own registrations). The same rule is applied here, because a request can be sent without the page: other callers
+     * are refused, and values from any other source are left untouched.
      *
      * @return Resolution
      * @throws DAOException
      *             if query fails
      */
     public Resolution delete() throws DAOException {
+
+        CRUser user = getUser();
+        if (user == null || !CRUser.hasPermission(getContext().getRequest().getSession(), "/registrations", "u")) {
+            if (user != null) {
+                // for anonymous callers validateUserKnown() has already added its warning
+                addWarningMessage("You are not allowed to delete values of this resource!");
+            }
+            return new RedirectResolution(this.getClass(), "view").addParameter("uri", uri);
+        }
+
         if (rowId != null && !rowId.isEmpty()) {
             ArrayList<TripleDTO> triples = new ArrayList<>();
+            String registrationsUri = user.getRegistrationsUri();
+            boolean someRefused = false;
 
             for (String row : rowId) {
                 int i = row.indexOf("_");
@@ -374,6 +490,11 @@ public class FactsheetActionBean extends AbstractActionBean {
                 String objectValue = getContext().getRequest().getParameter("obj_".concat(objectHash));
                 String sourceUri = getContext().getRequest().getParameter("source_".concat(objectHash));
 
+                if (!isOwnRegistration(predicate, objectValue, sourceUri, registrationsUri)) {
+                    someRefused = true;
+                    continue;
+                }
+
                 TripleDTO triple = new TripleDTO(uri, predicate, objectValue);
                 // FIXME - find a better way to determine if the object is literal or not, URIs may be literals also
                 triple.setLiteralObject(!URLUtil.isURL(objectValue));
@@ -382,11 +503,30 @@ public class FactsheetActionBean extends AbstractActionBean {
                 triples.add(triple);
             }
 
-            HelperDAO helperDao = factory.getDao(HelperDAO.class);
-            helperDao.deleteTriples(triples);
-            helperDao.updateUserHistory(getUser(), uri);
+            if (!triples.isEmpty()) {
+                HelperDAO helperDao = factory.getDao(HelperDAO.class);
+                helperDao.deleteTriples(triples);
+                helperDao.updateUserHistory(user, uri);
+            }
+            if (someRefused) {
+                addWarningMessage("Some of the selected values were not deleted: you can only delete values that you added yourself.");
+            }
         }
         return new RedirectResolution(this.getClass(), "edit").addParameter("uri", uri);
+    }
+
+    /**
+     * Tells if a row submitted to the delete event is a value the user added: the row must name its property and its value (as
+     * the page's form always does), and its source must be the user's own registrations.
+     *
+     * @param predicate property URI of the submitted row
+     * @param objectValue value of the submitted row
+     * @param sourceUri source (graph) of the submitted row
+     * @param registrationsUri registrations URI of the logged-in user
+     * @return true if the row may be deleted by that user
+     */
+    static boolean isOwnRegistration(String predicate, String objectValue, String sourceUri, String registrationsUri) {
+        return predicate != null && objectValue != null && registrationsUri != null && registrationsUri.equals(sourceUri);
     }
 
     /**

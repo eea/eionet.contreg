@@ -190,4 +190,32 @@ public class GroupsControllerTest {
         mockMvc.perform(builder)
                 .andExpect(view().name("message"));
     }
+
+    @Test
+    public void roleUsersRefusesAnonymousAndDoesNotQueryLdap() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.post("/admintools/roleUsers/" + TEST_ROLE))
+                .andExpect(status().isUnauthorized());
+        Mockito.verify(ldapService, Mockito.never()).getRoleUsers(anyString());
+    }
+
+    @Test
+    public void roleUsersRefusesLoggedInUserWithoutAdminRights() throws Exception {
+        when(user.hasPermission(anyString(), anyString())).thenReturn(false);
+        when(user.isCrAdmin()).thenReturn(false);
+        when(user.isSdsAdmin()).thenReturn(false);
+        mockMvc.perform(MockMvcRequestBuilders.post("/admintools/roleUsers/" + TEST_ROLE).session(session))
+                .andExpect(status().isForbidden());
+        Mockito.verify(ldapService, Mockito.never()).getRoleUsers(anyString());
+    }
+
+    @Test
+    public void roleUsersListsMembersForAdministrator() throws Exception {
+        List<String> members = new ArrayList<>();
+        members.add("alice");
+        members.add("bob");
+        when(ldapService.getRoleUsers(TEST_ROLE)).thenReturn(members);
+        mockMvc.perform(MockMvcRequestBuilders.post("/admintools/roleUsers/" + TEST_ROLE).session(session))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string("alice, bob"));
+    }
 }

@@ -35,6 +35,7 @@ import eionet.cr.harvest.util.MediaTypeToDcmiTypeConverter;
 import eionet.cr.harvest.util.RDFMediaTypes;
 import eionet.cr.harvest.util.RedirectionDTO;
 import eionet.cr.util.FileDeletionJob;
+import eionet.cr.util.HarvestUrlCheck;
 import eionet.cr.util.URLUtil;
 import eionet.cr.util.Util;
 import eionet.cr.util.xml.ConversionsParser;
@@ -787,11 +788,13 @@ public class PullHarvest extends BaseHarvest {
      * @throws DAOException The method may also connect to the database, this can throw an error.
      * @throws SAXException When parsing the response from conversion service fails.
      * @throws ParserConfigurationException When parsing the response from conversion service fails due to parser configuration.
+     * @throws HarvestException When the URL may not be harvested.
      */
     private HttpURLConnection prepareUrlConnection(String connectUrl) throws IOException, DAOException, SAXException,
-            ParserConfigurationException {
+            ParserConfigurationException, HarvestException {
 
         String sanitizedUrl = sanitizeSourceUrl(connectUrl);
+        checkHarvestUrl(sanitizedUrl);
 
         HttpURLConnection connection = (HttpURLConnection) new URL(sanitizedUrl).openConnection();
         connection.setRequestProperty("Accept", ACCEPT_HEADER);
@@ -847,6 +850,17 @@ public class PullHarvest extends BaseHarvest {
     }
 
     /**
+     * @param url The URL the harvester is about to connect to.
+     * @throws HarvestException When the URL may not be harvested.
+     */
+    private static void checkHarvestUrl(String url) throws HarvestException {
+        String refusalReason = HarvestUrlCheck.refusalReason(url);
+        if (refusalReason != null) {
+            throw new HarvestException(refusalReason + " Refused: " + url);
+        }
+    }
+
+    /**
      *
      * @param sourceUrl
      * @return
@@ -862,8 +876,12 @@ public class PullHarvest extends BaseHarvest {
      * @param query The SPARQL query to be submitted.
      * @return The prepared {@link HttpURLConnection}.
      * @throws IOException Several IO exception can happen on the way.
+     * @throws HarvestException When the URL may not be harvested.
      */
-    private HttpURLConnection prepareEndpointConnection(String endpointUrl, String query) throws IOException, DAOException {
+    private HttpURLConnection prepareEndpointConnection(String endpointUrl, String query) throws IOException, DAOException,
+            HarvestException {
+
+        checkHarvestUrl(endpointUrl);
 
         String charset = "UTF-8";
         String queryString = String.format("query=%s", URLEncoder.encode(query, charset));

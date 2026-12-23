@@ -549,8 +549,30 @@ public class SPARQLEndpointActionBean extends AbstractActionBean {
             }
         }
 
+        // VG-031: an unauthenticated caller must not be able to make the database open network connections
+        // through Virtuoso's built-in functions and stored procedures (bif:http_get, sql:HTTP_CLIENT, ...).
+        // For anonymous callers only a list of harmless functions is accepted, see SparqlEndpointGuard.
+        // Authenticated use is left unchanged.
+        if (getUser() == null) {
+            String forbidden = SparqlEndpointGuard.findForbiddenAnonymousConstruct(query);
+            if (forbidden != null) {
+                LOGGER.warn("Rejected anonymous SPARQL query from " + getClientIpAddress(getContext().getRequest())
+                        + ", it uses " + forbidden);
+                return refuseQuery("Not allowed on the public SPARQL endpoint without logging in: " + forbidden);
+            }
+        }
+
         // Set the default-graph-uri and named-graph-uri (see SPARQL protocol specifications).
         setDefaultAndNamedGraphs();
+
+        // VG-031: the database driver copies these two parameters into the query text as they are, so a value that
+        // is not a plain IRI could add its own text to the query, past the check above.
+        if (!SparqlEndpointGuard.areSafeGraphUris(defaultGraphUris)
+                || !SparqlEndpointGuard.areSafeGraphUris(namedGraphUris)) {
+            LOGGER.warn("Rejected SPARQL query from " + getClientIpAddress(getContext().getRequest())
+                    + ", a graph URI parameter is not a plain IRI");
+            return refuseQuery("The default-graph-uri and named-graph-uri parameters must be plain IRIs.");
+        }
 
         // Get client IP for query logger
         String clientIp = getClientIpAddress(getContext().getRequest());
@@ -638,6 +660,22 @@ public class SPARQLEndpointActionBean extends AbstractActionBean {
         }
 
         return resolution;
+    }
+
+    /**
+     * Refuses the query without running it: a browser gets the form page with the message, any other client gets
+     * HTTP 400 with the message as text.
+     *
+     * @param message what is wrong with the request; must not contain braces or apostrophes, because the form
+     *            page formats it as a message pattern
+     * @return the resolution to return to the client
+     */
+    private Resolution refuseQuery(String message) {
+        if (isWebBrowser()) {
+            addGlobalValidationError(message);
+            return new ForwardResolution(FORM_PAGE);
+        }
+        return new ErrorStreamingResolution(HttpServletResponse.SC_BAD_REQUEST, message);
     }
 
     /**

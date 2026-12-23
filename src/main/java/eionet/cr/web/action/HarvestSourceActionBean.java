@@ -35,6 +35,7 @@ import eionet.cr.harvest.HarvestException;
 import eionet.cr.harvest.scheduled.UrgentHarvestQueue;
 import eionet.cr.harvest.util.RDFMediaTypes;
 import eionet.cr.util.FolderUtil;
+import eionet.cr.util.HarvestUrlCheck;
 import eionet.cr.util.Pair;
 import eionet.cr.util.URLUtil;
 import eionet.cr.web.action.factsheet.FactsheetActionBean;
@@ -554,7 +555,11 @@ public class HarvestSourceActionBean extends AbstractActionBean {
                         addGlobalValidationError(new SimpleError("URL with a fragment part not allowed!"));
                     }
 
-                    if (!StringUtils.equals(urlBefore, urlString)
+                    String refusalReason =
+                            StringUtils.equals(urlBefore, urlString) ? null : HarvestUrlCheck.refusalReason(urlString);
+                    if (refusalReason != null) {
+                        addGlobalValidationError(new SimpleError(refusalReason));
+                    } else if (!StringUtils.equals(urlBefore, urlString)
                             && !URLUtil.resourceExists(urlString, harvestSource.isSparqlEndpoint())) {
 
                         if (URLUtil.isUnauthorized(urlString)) {

@@ -2,9 +2,11 @@ package eionet.cr.web.action;
 
 import net.sourceforge.stripes.action.DefaultHandler;
 import net.sourceforge.stripes.action.ForwardResolution;
+import net.sourceforge.stripes.action.RedirectResolution;
 import net.sourceforge.stripes.action.Resolution;
 import net.sourceforge.stripes.action.StreamingResolution;
 import net.sourceforge.stripes.action.UrlBinding;
+import net.sourceforge.stripes.validation.ValidationMethod;
 
 import org.openrdf.model.Value;
 import org.openrdf.query.BindingSet;
@@ -14,6 +16,7 @@ import eionet.cr.dao.DAOException;
 import eionet.cr.dao.readers.ResultSetReaderException;
 import eionet.cr.util.sesame.SPARQLResultSetBaseReader;
 import eionet.cr.util.sesame.SesameUtil;
+import eionet.cr.web.action.admin.AdminWelcomeActionBean;
 
 /**
  *
@@ -24,6 +27,19 @@ import eionet.cr.util.sesame.SesameUtil;
 public class VirtuosoQueryActionBean extends AbstractActionBean {
 
     private String query;
+
+    /**
+     * Only administrators may use this page. Anyone else is redirected to the admin welcome page, which shows the error, and the
+     * event handler is not run. Runs for every event of this bean.
+     */
+    @ValidationMethod(priority = 1)
+    public void validateUserAuthorised() {
+
+        if (getUser() == null || !getUser().isAdministrator()) {
+            addGlobalValidationError("You are not authorized for this operation!");
+            getContext().setSourcePageResolution(new RedirectResolution(AdminWelcomeActionBean.class));
+        }
+    }
 
     /**
      *

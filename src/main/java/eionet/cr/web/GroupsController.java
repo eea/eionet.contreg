@@ -11,6 +11,8 @@ import eionet.cr.web.viewmodel.GroupDetails;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -112,7 +114,17 @@ public class GroupsController extends AbstractActionBean {
 
     @PostMapping(value ="/roleUsers/{ldapGroup}")
     @ResponseBody
-    public String getLdapRoleUsers(@PathVariable String ldapGroup) {
+    public ResponseEntity<String> getLdapRoleUsers(@PathVariable("ldapGroup") String ldapGroup, HttpServletRequest request) {
+        if (!UserUtil.isUserLoggedIn(request)) {
+            return new ResponseEntity<>(PageErrorConstants.NOT_AUTHENTICATED, HttpStatus.UNAUTHORIZED);
+        }
+        if (!UserUtil.hasAuthPermission(request, "/admintools", "v") && !UserUtil.isCrOrSdsAdmin(request)) {
+            return new ResponseEntity<>(PageErrorConstants.FORBIDDEN_ACCESS, HttpStatus.FORBIDDEN);
+        }
+        return new ResponseEntity<>(describeRoleUsers(ldapGroup), HttpStatus.OK);
+    }
+
+    private String describeRoleUsers(String ldapGroup) {
         List<String> users;
         try {
             users = ldapService.getRoleUsers(ldapGroup);

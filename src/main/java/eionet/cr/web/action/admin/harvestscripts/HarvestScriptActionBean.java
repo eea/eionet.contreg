@@ -162,6 +162,11 @@ public class HarvestScriptActionBean extends AbstractActionBean {
     @DefaultHandler
     public Resolution defaultHandler() throws DAOException {
 
+        // Only administrators may read a script: for everybody else nothing is read, and the page says "Access not allowed!".
+        if (getUser() == null || !getUser().isAdministrator()) {
+            return new ForwardResolution(SCRIPTS_CONTAINER_JSP);
+        }
+
         if (id > 0) {
             HarvestScriptDTO dto = DAOFactory.get().getDao(HarvestScriptDAO.class).fetch(id);
             if (dto != null) {

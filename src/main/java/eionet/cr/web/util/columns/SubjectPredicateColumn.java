@@ -23,6 +23,7 @@ package eionet.cr.web.util.columns;
 import java.util.Collection;
 import java.util.List;
 
+import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 
 
@@ -99,9 +100,8 @@ public class SubjectPredicateColumn extends SearchResultColumn {
      * @see eionet.cr.web.util.columns.SearchResultColumn#format(java.lang.Object)
      *
      *      Gets the collection of objects matching to the given predicate in the given subject. Formats the given collection to
-     *      comma-separated string. For literal objects, simply the value of the literal will be used. For resource objects,
-     *      clickable
-     *      factsheet links will be created.
+     *      comma-separated string. For literal objects, the XML-escaped value of the literal will be used, because the
+     *      result is written into the page as HTML. For resource objects, clickable factsheet links will be created.
      */
     @Override
     public String format(Object object) {
@@ -132,7 +132,7 @@ public class SubjectPredicateColumn extends SearchResultColumn {
                     }
 
                     if (o.isLiteral()) {
-                        buf.append(o.getValue());
+                        buf.append(StringEscapeUtils.escapeXml(o.getValue()));
                     } else {
                         String label = o.getDerviedLiteralValue();
                         if (label == null) {

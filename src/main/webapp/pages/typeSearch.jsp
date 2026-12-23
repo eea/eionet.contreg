@@ -93,9 +93,9 @@
 
                 <stripes:select name="type">
                     <c:forEach var="groups" items="${actionBean.availableTypes}">
-                    <optgroup label="${groups.left}">
+                    <optgroup label="${fn:escapeXml(groups.left)}">
                         <c:forEach var="type" items="${groups.right}">
-                            <stripes:option value="${type.left}">${type.right}</stripes:option>
+                            <stripes:option value="${type.left}"><c:out value="${type.right}"/></stripes:option>
                         </c:forEach>
                     </optgroup>
                     </c:forEach>
@@ -131,16 +131,16 @@
                     <c:when test="${actionBean.typesByName}">
                         <stripes:select name="type" size="20" style="min-width:550px; width:550px;">
                             <c:forEach var="type" items="${actionBean.availableTypesByName}">
-                                <stripes:option value="${type.left}">${type.right}</stripes:option>
+                                <stripes:option value="${type.left}"><c:out value="${type.right}"/></stripes:option>
                             </c:forEach>
                         </stripes:select>
                     </c:when>
                     <c:otherwise>
                         <stripes:select name="type" size="20" style="min-width:550px; width:550px;">
                             <c:forEach var="groups" items="${actionBean.availableTypes}">
-                            <optgroup label="${groups.left}">
+                            <optgroup label="${fn:escapeXml(groups.left)}">
                                 <c:forEach var="type" items="${groups.right}">
-                                    <stripes:option value="${type.left}">${type.right}</stripes:option>
+                                    <stripes:option value="${type.left}"><c:out value="${type.right}"/></stripes:option>
                                 </c:forEach>
                             </optgroup>
                             </c:forEach>
@@ -186,7 +186,7 @@
                         <label for="export_columns" style="width: 200px; float: left;">Select columns to be exported</label><br/>
                         <stripes:select id="export_columns" name="exportColumns" multiple="multiple" size="5" style="min-width:250px; width:250px;">
                             <c:forEach items="${actionBean.availableColumns }" var="column">
-                                <stripes:option value="${column.key}">${column.value}</stripes:option>
+                                <stripes:option value="${column.key}"><c:out value="${column.value}"/></stripes:option>
                             </c:forEach>
                         </stripes:select>
                     </fieldset>
@@ -203,7 +203,7 @@
                     <stripes:select name="newFilter" onchange="this.form.submit();">
                         <stripes:option value="">Select filter to add </stripes:option>
                         <c:forEach items="${actionBean.availableFiltersSorted}" var="column">
-                            <stripes:option value="${column.key}">${column.value}</stripes:option>
+                            <stripes:option value="${column.key}"><c:out value="${column.value}"/></stripes:option>
                         </c:forEach>
                     </stripes:select>
                     <noscript>
@@ -219,7 +219,7 @@
                             <tbody>
                                 <c:forEach items="${actionBean.displayFilters}" var="filter">
                                     <tr>
-                                        <td>${filter.key}</td>
+                                        <td><c:out value="${filter.key}"/></td>
                                         <td><stripes:text name="selectedFilters[${filter.value.left}]" size="40" value="${filter.value.right}"/></td>
                                         <td>
                                             <stripes:submit name="removeFilter_${filter.value.left}" value="-"/>
@@ -243,7 +243,7 @@
                     <stripes:hidden name="type" value="${actionBean.type }"/>
                     <stripes:select name="selectedColumns" multiple="multiple" size="5" style="min-width:250px; width:250px;">
                         <c:forEach items="${actionBean.availableColumnsSorted}" var="column">
-                            <stripes:option value="${column.key}">${column.value}</stripes:option>
+                            <stripes:option value="${column.key}"><c:out value="${column.value}"/></stripes:option>
                         </c:forEach>
                     </stripes:select>
                     <stripes:submit name="setSearchColumns" value="Set"/>
